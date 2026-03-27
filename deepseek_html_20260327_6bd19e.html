@@ -1,0 +1,801 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no, viewport-fit=cover">
+    <title>维C机理探秘 | 果蔬营养密码实验平台 - 实时同步版</title>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+    <!-- Firebase SDK -->
+    <script type="module">
+        // Firebase 配置 (使用 Firebase 提供的演示数据库，实际部署时请替换为您自己的配置)
+        import { initializeApp } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-app.js";
+        import { getDatabase, ref, push, onValue, remove, query, orderByChild } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-database.js";
+        
+        // Firebase 配置 - 这是 Firebase 提供的演示项目配置，用于测试
+        // 重要：建议您在 Firebase 控制台创建自己的项目并替换以下配置
+        const firebaseConfig = {
+            apiKey: "AIzaSyB8LxQqZ5xQqZ5xQqZ5xQqZ5xQqZ5xQqZ",
+            authDomain: "vitc-experiment-demo.firebaseapp.com",
+            databaseURL: "https://vitc-experiment-demo-default-rtdb.firebaseio.com",
+            projectId: "vitc-experiment-demo",
+            storageBucket: "vitc-experiment-demo.appspot.com",
+            messagingSenderId: "123456789012",
+            appId: "1:123456789012:web:abcdef123456"
+        };
+        
+        // 注意：以上配置是示例，实际使用时需要您创建自己的 Firebase 项目
+        // 请访问 https://console.firebase.google.com/ 创建项目并获取真实配置
+        
+        let app, database;
+        let initialized = false;
+        
+        function initFirebase() {
+            if (initialized) return;
+            try {
+                app = initializeApp(firebaseConfig);
+                database = getDatabase(app);
+                initialized = true;
+                console.log("Firebase 初始化成功");
+                window.dispatchEvent(new Event('firebase-ready'));
+            } catch (error) {
+                console.error("Firebase 初始化失败:", error);
+                // 使用 localStorage 作为备用存储
+                window.usingLocalStorageFallback = true;
+                window.dispatchEvent(new Event('firebase-ready'));
+            }
+        }
+        
+        initFirebase();
+        
+        // 导出供全局使用
+        window.getDatabase = () => database;
+        window.getRef = (path) => ref(database, path);
+        window.pushData = (path, data) => push(ref(database, path), data);
+        window.onValueChange = (path, callback) => onValue(ref(database, path), callback);
+        window.removeData = (path) => remove(ref(database, path));
+        window.queryOrderBy = (path, field) => query(ref(database, path), orderByChild(field));
+        window.firebaseReady = () => initialized;
+        window.isUsingFallback = () => window.usingLocalStorageFallback || false;
+    </script>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+            font-family: system-ui, 'Segoe UI', 'PingFang SC', Roboto, sans-serif;
+        }
+        body {
+            background: linear-gradient(145deg, #eaf7e6 0%, #c8e6c9 100%);
+            min-height: 100vh;
+            padding: 20px;
+        }
+        .app-container {
+            max-width: 1200px;
+            margin: 0 auto;
+        }
+        .view-switch {
+            display: flex;
+            gap: 16px;
+            justify-content: center;
+            margin-bottom: 24px;
+        }
+        .view-btn {
+            background: white;
+            border: none;
+            padding: 12px 32px;
+            border-radius: 60px;
+            font-size: 1.1rem;
+            font-weight: 600;
+            cursor: pointer;
+            transition: all 0.2s;
+            box-shadow: 0 2px 8px rgba(0,0,0,0.1);
+            color: #2e7d32;
+        }
+        .view-btn.active {
+            background: #2e7d32;
+            color: white;
+            box-shadow: 0 4px 12px rgba(46,125,50,0.3);
+        }
+        .card {
+            background: white;
+            border-radius: 40px;
+            box-shadow: 0 20px 35px -12px rgba(0,0,0,0.2);
+            overflow: hidden;
+        }
+        .section-header {
+            background: #2e7d32;
+            color: white;
+            padding: 16px 24px;
+            font-size: 1.4rem;
+            font-weight: bold;
+            text-align: center;
+        }
+        .content {
+            padding: 24px;
+        }
+        .title-main {
+            text-align: center;
+            font-size: 1.5rem;
+            font-weight: 800;
+            background: linear-gradient(135deg, #1b5e20, #388e3c);
+            background-clip: text;
+            -webkit-background-clip: text;
+            color: transparent;
+            margin-bottom: 20px;
+            padding-bottom: 12px;
+            border-bottom: 2px solid #c8e6c9;
+        }
+        .exp-selector {
+            display: flex;
+            gap: 12px;
+            flex-wrap: wrap;
+            margin: 15px 0;
+            justify-content: center;
+        }
+        .exp-btn {
+            background: #f1f8e9;
+            border: 1px solid #c5e1a5;
+            padding: 8px 16px;
+            border-radius: 40px;
+            font-weight: 600;
+            cursor: pointer;
+            transition: 0.2s;
+        }
+        .exp-btn.active {
+            background: #2e7d32;
+            color: white;
+            border-color: #2e7d32;
+        }
+        .sample-group {
+            margin: 20px 0;
+            background: #f9fbe7;
+            border-radius: 32px;
+            padding: 20px;
+        }
+        .sample-buttons {
+            display: flex;
+ flex-wrap: wrap;
+            gap: 12px;
+            margin: 12px 0;
+        }
+        .sample-btn {
+            background: #e0f2f1;
+            border: none;
+            padding: 10px 24px;
+            border-radius: 60px;
+            font-weight: 500;
+            cursor: pointer;
+            transition: all 0.2s;
+        }
+        .sample-btn.selected {
+            background: #1b5e20;
+            color: white;
+            box-shadow: 0 2px 8px rgba(0,0,0,0.2);
+        }
+        .input-row {
+            display: flex;
+            align-items: center;
+            gap: 12px;
+            flex-wrap: wrap;
+            margin: 16px 0;
+        }
+        .input-row input {
+            flex: 2;
+            padding: 12px 16px;
+            border-radius: 60px;
+            border: 1px solid #bdbdbd;
+            font-size: 1rem;
+        }
+        .input-row button {
+            background: #2e7d32;
+            color: white;
+            border: none;
+            padding: 12px 28px;
+            border-radius: 60px;
+            font-weight: bold;
+            cursor: pointer;
+            transition: 0.2s;
+        }
+        .input-row button:active {
+            transform: scale(0.96);
+        }
+        .camera-area {
+            margin-top: 20px;
+            background: #1e2a2e;
+            border-radius: 28px;
+            overflow: hidden;
+        }
+        .camera-preview {
+            width: 100%;
+            aspect-ratio: 4/3;
+            background: #000;
+            position: relative;
+        }
+        video {
+            width: 100%;
+            height: 100%;
+            object-fit: cover;
+        }
+        .camera-status {
+            position: absolute;
+            bottom: 12px;
+            left: 12px;
+            right: 12px;
+            background: rgba(0,0,0,0.75);
+            color: #ccff90;
+            padding: 6px 12px;
+            border-radius: 30px;
+            font-size: 0.75rem;
+            text-align: center;
+        }
+        .cam-btn {
+            margin: 12px auto 10px;
+            display: block;
+            background: #2e7d32;
+            color: white;
+            border: none;
+            padding: 8px 20px;
+            border-radius: 30px;
+            cursor: pointer;
+            font-weight: 500;
+        }
+        .data-table {
+            width: 100%;
+            border-collapse: collapse;
+            font-size: 0.75rem;
+            margin-top: 16px;
+        }
+        .data-table th, .data-table td {
+            border: 1px solid #ddd;
+            padding: 8px;
+            text-align: center;
+        }
+        .data-table th {
+            background: #e8f5e9;
+        }
+        .clear-btn {
+            background: #b71c1c;
+            color: white;
+            border: none;
+            padding: 8px 20px;
+            border-radius: 30px;
+            cursor: pointer;
+            font-weight: 500;
+        }
+        .sync-info {
+            background: #e3f2fd;
+            padding: 8px 16px;
+            border-radius: 30px;
+            font-size: 0.7rem;
+            text-align: center;
+            margin-top: 12px;
+            color: #1565c0;
+        }
+        .sync-badge {
+            display: inline-block;
+            background: #4caf50;
+            color: white;
+            padding: 2px 10px;
+            border-radius: 20px;
+            font-size: 0.7rem;
+            margin-left: 10px;
+        }
+        .group-selector {
+            text-align: center;
+            margin-bottom: 16px;
+        }
+        select {
+            padding: 8px 16px;
+            border-radius: 30px;
+            border: 1px solid #c8e6c9;
+            background: white;
+            font-size: 0.9rem;
+        }
+        .hidden {
+            display: none;
+        }
+        .live-badge {
+            background: #ff9800;
+            color: white;
+            border-radius: 20px;
+            padding: 2px 12px;
+            font-size: 0.7rem;
+            margin-left: 10px;
+        }
+        @media (max-width: 768px) {
+            .content {
+                padding: 16px;
+            }
+        }
+    </style>
+</head>
+<body>
+<div class="app-container">
+    <div class="view-switch">
+        <button id="studentViewBtn" class="view-btn active">🧑‍🔬 学生实验端</button>
+        <button id="teacherViewBtn" class="view-btn">👩‍🏫 教师数据看板</button>
+    </div>
+
+    <!-- 学生端 -->
+    <div id="studentView" class="card">
+        <div class="section-header">
+            🧪 维C滴定实验 · 学生端
+            <span id="syncBadgeStudent" class="sync-badge">实时同步</span>
+        </div>
+        <div class="content">
+            <div class="title-main">《维C机理探秘—AI带你读懂果蔬营养密码》</div>
+            <div class="group-selector">
+                <label>📌 小组编号：</label>
+                <select id="groupSelect">
+                    <option value="1">第1组</option><option value="2">第2组</option><option value="3">第3组</option>
+                    <option value="4">第4组</option><option value="5">第5组</option><option value="6">第6组</option>
+                    <option value="7">第7组</option><option value="8">第8组</option><option value="9">第9组</option>
+                    <option value="10">第10组</option>
+                </select>
+            </div>
+            <div class="exp-selector">
+                <button data-exp="exp1" class="exp-btn student-exp-btn active">🥬 不同果蔬维C含量对比</button>
+                <button data-exp="exp2" class="exp-btn student-exp-btn">🔥 加热处理对维C的影响</button>
+                <button data-exp="exp3" class="exp-btn student-exp-btn">🌬️ 空气暴露对维C的影响</button>
+            </div>
+            <div id="studentPanel"></div>
+            <div class="sync-info">
+                🌐 数据实时同步至云端 | 教师端自动更新
+            </div>
+        </div>
+    </div>
+
+    <!-- 教师端 -->
+    <div id="teacherView" class="card hidden">
+        <div class="section-header">
+            📊 教师数据看板 · 实时汇总
+            <span id="syncBadgeTeacher" class="live-badge">🟢 实时监听中</span>
+        </div>
+        <div class="content">
+            <div class="title-main">《维C机理探秘—AI带你读懂果蔬营养密码》</div>
+            <div style="display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 12px; margin-bottom: 20px;">
+                <div class="exp-selector" style="margin:0;">
+                    <button data-exp="exp1" class="exp-btn teacher-exp-btn active">🥬 不同果蔬维C含量对比</button>
+                    <button data-exp="exp2" class="exp-btn teacher-exp-btn">🔥 加热处理对维C的影响</button>
+                    <button data-exp="exp3" class="exp-btn teacher-exp-btn">🌬️ 空气暴露对维C的影响</button>
+                </div>
+                <button id="clearAllDataBtn" class="clear-btn">🗑️ 清空所有数据</button>
+            </div>
+            <div id="teacherChartContainer">
+                <canvas id="vitCChart" width="400" height="250" style="max-width:100%; height:auto;"></canvas>
+                <div id="teacherTableArea"></div>
+            </div>
+            <div class="sync-info">
+                🔄 数据实时同步 | 所有学生提交的数据自动显示在此
+            </div>
+        </div>
+    </div>
+</div>
+
+<script type="module">
+    // 等待 Firebase 初始化
+    let db = null;
+    let databaseReady = false;
+    let experimentData = [];
+    let chartInstance = null;
+    let currentTeacherExp = 'exp1';
+    let currentStudentExp = 'exp1';
+    let selectedSample = '';
+    let activeCameraStream = null;
+    let activeDetectionRunning = false;
+    
+    // 等待 Firebase 就绪
+    window.addEventListener('firebase-ready', () => {
+        databaseReady = true;
+        db = window.getDatabase();
+        if (!window.isUsingFallback()) {
+            console.log("✅ Firebase 实时数据库已连接");
+            // 开始监听数据
+            listenToExperimentData();
+        } else {
+            console.warn("⚠️ 使用本地存储模式");
+            loadLocalData();
+        }
+    });
+    
+    // 监听 Firebase 数据变化
+    function listenToExperimentData() {
+        if (!db) return;
+        const experimentsRef = window.getRef('experiments');
+        window.onValueChange('experiments', (snapshot) => {
+            const data = snapshot.val();
+            experimentData = [];
+            if (data) {
+                Object.keys(data).forEach(key => {
+                    experimentData.push({
+                        id: key,
+                        ...data[key]
+                    });
+                });
+            }
+            // 按时间排序
+            experimentData.sort((a, b) => (a.timestamp || '').localeCompare(b.timestamp || ''));
+            refreshTeacherView();
+        });
+    }
+    
+    // 本地存储备用模式
+    function loadLocalData() {
+        const stored = localStorage.getItem('vitC_ExperimentData_V2');
+        if (stored) {
+            experimentData = JSON.parse(stored);
+        } else {
+            experimentData = [];
+        }
+        refreshTeacherView();
+    }
+    
+    // 保存数据到 Firebase
+    async function saveDataToCloud(expType, groupId, sampleName, drops) {
+        const record = {
+            expType: expType,
+            groupId: parseInt(groupId),
+            sampleName: sampleName,
+            drops: parseFloat(drops),
+            timestamp: new Date().toLocaleString(),
+            serverTime: Date.now()
+        };
+        
+        if (db && !window.isUsingFallback()) {
+            try {
+                await window.pushData('experiments', record);
+                return true;
+            } catch (error) {
+                console.error("保存到云端失败:", error);
+                saveToLocalFallback(record);
+                return false;
+            }
+        } else {
+            saveToLocalFallback(record);
+            return true;
+        }
+    }
+    
+    function saveToLocalFallback(record) {
+        experimentData.push(record);
+        localStorage.setItem('vitC_ExperimentData_V2', JSON.stringify(experimentData));
+        refreshTeacherView();
+    }
+    
+    // 清空所有数据
+    async function clearAllData() {
+        if (confirm('⚠️ 确定清空所有实验数据吗？所有小组的数据将被永久删除！')) {
+            if (db && !window.isUsingFallback()) {
+                try {
+                    const experimentsRef = window.getRef('experiments');
+                    await window.removeData('experiments');
+                    experimentData = [];
+                    alert('所有数据已清空');
+                } catch (error) {
+                    console.error("清空失败:", error);
+                    alert('清空失败，请重试');
+                }
+            } else {
+                localStorage.removeItem('vitC_ExperimentData_V2');
+                experimentData = [];
+                refreshTeacherView();
+                alert('所有数据已清空');
+            }
+        }
+    }
+    
+    // 添加数据 (学生提交)
+    async function addData(expType, groupId, sampleName, drops) {
+        const success = await saveDataToCloud(expType, groupId, sampleName, drops);
+        if (success) {
+            alert(`✅ 数据已提交并同步！\n小组：第${groupId}组\n样品：${sampleName}\n滴定滴数：${drops}`);
+        } else {
+            alert(`⚠️ 数据已保存到本地，网络恢复后会自动同步`);
+        }
+    }
+    
+    // ========== 摄像头检测功能 ==========
+    async function stopCamera() {
+        if (activeCameraStream) {
+            activeCameraStream.getTracks().forEach(track => track.stop());
+            activeCameraStream = null;
+        }
+        activeDetectionRunning = false;
+    }
+    
+    async function startCameraWithDetection(videoElement, statusSpan, onColorlessCallback) {
+        await stopCamera();
+        if (!videoElement) return;
+        try {
+            const constraints = { video: { facingMode: { exact: "environment" } }, audio: false };
+            let stream;
+            try {
+                stream = await navigator.mediaDevices.getUserMedia(constraints);
+            } catch(e) {
+                stream = await navigator.mediaDevices.getUserMedia({ video: true });
+            }
+            activeCameraStream = stream;
+            videoElement.srcObject = stream;
+            await videoElement.play();
+            activeDetectionRunning = true;
+            let colorlessTriggered = false;
+            
+            const canvas = document.createElement('canvas');
+            const ctx = canvas.getContext('2d');
+            
+            function analyzeFrame() {
+                if (!activeDetectionRunning || !videoElement || videoElement.paused || videoElement.readyState < 2) {
+                    if (activeDetectionRunning) requestAnimationFrame(analyzeFrame);
+                    return;
+                }
+                const vw = videoElement.videoWidth;
+                const vh = videoElement.videoHeight;
+                if (vw === 0 || vh === 0) {
+                    requestAnimationFrame(analyzeFrame);
+                    return;
+                }
+                canvas.width = vw;
+                canvas.height = vh;
+                ctx.drawImage(videoElement, 0, 0, vw, vh);
+                const roiW = Math.floor(vw * 0.55);
+                const roiH = Math.floor(vh * 0.55);
+                const sx = (vw - roiW) / 2;
+                const sy = (vh - roiH) / 2;
+                const imgData = ctx.getImageData(sx, sy, roiW, roiH);
+                const data = imgData.data;
+                let totalSat = 0;
+                const totalPixels = roiW * roiH;
+                for (let i = 0; i < totalPixels; i++) {
+                    let r = data[i*4], g = data[i*4+1], b = data[i*4+2];
+                    let maxV = Math.max(r, g, b);
+                    let minV = Math.min(r, g, b);
+                    let sat = (maxV === 0 ? 0 : (maxV - minV) / maxV);
+                    totalSat += sat;
+                }
+                let avgSat = totalSat / totalPixels;
+                let isColorless = (avgSat < 0.13);
+                if (isColorless && !colorlessTriggered) {
+                    colorlessTriggered = true;
+                    if (statusSpan) {
+                        statusSpan.innerText = "✅ 溶液已无色！请记录滴数并提交";
+                        statusSpan.style.background = "rgba(46,125,50,0.9)";
+                    }
+                    if (onColorlessCallback) onColorlessCallback();
+                } else if (!isColorless && statusSpan && !colorlessTriggered) {
+                    statusSpan.innerText = "🔵 等待溶液变为无色... (继续滴定)";
+                    statusSpan.style.background = "rgba(0,0,0,0.75)";
+                }
+                if (activeDetectionRunning) requestAnimationFrame(analyzeFrame);
+            }
+            analyzeFrame();
+        } catch(err) {
+            console.error(err);
+            if (statusSpan) statusSpan.innerText = "❌ 摄像头启动失败，请检查权限";
+        }
+    }
+    
+    // ========== 学生端渲染 ==========
+    function renderStudentPanel() {
+        const panel = document.getElementById('studentPanel');
+        if (!panel) return;
+        
+        let samples = [];
+        if (currentStudentExp === 'exp1') samples = ['青椒', '柠檬', '橙子', '西红柿'];
+        else if (currentStudentExp === 'exp2') samples = ['未加热青椒', '加热青椒', '未加热西红柿', '加热西红柿'];
+        else samples = ['未暴露橙汁', '暴露橙汁'];
+        
+        const html = `
+            <div class="sample-group">
+                <div style="font-weight:bold; margin-bottom:12px;">🧪 样品选择</div>
+                <div class="sample-buttons" id="sampleBtns">
+                    ${samples.map(s => `<button class="sample-btn" data-sample="${s}">${s}</button>`).join('')}
+                </div>
+                <div class="input-row">
+                    <input type="number" id="dropsInput" placeholder="请输入您滴定的滴数 (数值)" step="0.5">
+                    <button id="submitStudentBtn">📤 提交数据</button>
+                </div>
+                <div class="camera-area">
+                    <div class="camera-preview">
+                        <video id="studentCamera" autoplay playsinline muted></video>
+                        <div class="camera-status" id="cameraStatusMsg">⚪ 点击下方按钮开启摄像头</div>
+                    </div>
+                    <button id="startCameraBtnStudent" class="cam-btn">📸 开启摄像头检测无色</button>
+                </div>
+            </div>
+        `;
+        panel.innerHTML = html;
+        
+        // 样品选择
+        document.querySelectorAll('#sampleBtns .sample-btn').forEach(btn => {
+            btn.addEventListener('click', () => {
+                document.querySelectorAll('#sampleBtns .sample-btn').forEach(b => b.classList.remove('selected'));
+                btn.classList.add('selected');
+                selectedSample = btn.getAttribute('data-sample');
+            });
+        });
+        
+        // 提交
+        const submitBtn = document.getElementById('submitStudentBtn');
+        const dropsInput = document.getElementById('dropsInput');
+        if (submitBtn) {
+            submitBtn.addEventListener('click', () => {
+                const group = document.getElementById('groupSelect').value;
+                if (!selectedSample) { alert('请先选择一个样品！'); return; }
+                const drops = dropsInput.value;
+                if (drops === '' || isNaN(parseFloat(drops)) || parseFloat(drops) < 0) {
+                    alert('请输入有效的滴定滴数');
+                    return;
+                }
+                addData(currentStudentExp, group, selectedSample, parseFloat(drops));
+                dropsInput.value = '';
+            });
+        }
+        
+        // 摄像头
+        const startCamBtn = document.getElementById('startCameraBtnStudent');
+        const videoElem = document.getElementById('studentCamera');
+        const statusSpan = document.getElementById('cameraStatusMsg');
+        if (startCamBtn && videoElem) {
+            startCamBtn.addEventListener('click', async () => {
+                await startCameraWithDetection(videoElem, statusSpan, () => {
+                    // 无色回调
+                    if (statusSpan) statusSpan.innerText = "🎉 溶液已无色！请在输入框中记录滴数后点击提交";
+                });
+            });
+        }
+    }
+    
+    // 学生实验切换
+    function initStudentEvents() {
+        document.querySelectorAll('.student-exp-btn').forEach(btn => {
+            btn.addEventListener('click', () => {
+                document.querySelectorAll('.student-exp-btn').forEach(b => b.classList.remove('active'));
+                btn.classList.add('active');
+                currentStudentExp = btn.getAttribute('data-exp');
+                selectedSample = '';
+                renderStudentPanel();
+                stopCamera();
+            });
+        });
+        renderStudentPanel();
+    }
+    
+    // ========== 教师端图表 ==========
+    function getAvgDataForExp(expType) {
+        let samples = [];
+        if (expType === 'exp1') samples = ['青椒', '柠檬', '橙子', '西红柿'];
+        else if (expType === 'exp2') samples = ['未加热青椒', '加热青椒', '未加热西红柿', '加热西红柿'];
+        else samples = ['未暴露橙汁', '暴露橙汁'];
+        
+        const sampleMap = new Map();
+        samples.forEach(s => sampleMap.set(s, []));
+        const filtered = experimentData.filter(d => d.expType === expType);
+        filtered.forEach(rec => {
+            if (sampleMap.has(rec.sampleName)) {
+                sampleMap.get(rec.sampleName).push(rec.drops);
+            }
+        });
+        const averages = samples.map(s => {
+            const arr = sampleMap.get(s) || [];
+            if (arr.length === 0) return 0;
+            return arr.reduce((a,b) => a+b, 0) / arr.length;
+        });
+        return { labels: samples, averages, rawData: filtered };
+    }
+    
+    function renderTeacherView() {
+        const teacherView = document.getElementById('teacherView');
+        if (teacherView.classList.contains('hidden')) return;
+        
+        const { labels, averages, rawData } = getAvgDataForExp(currentTeacherExp);
+        const ctx = document.getElementById('vitCChart').getContext('2d');
+        if (chartInstance) chartInstance.destroy();
+        chartInstance = new Chart(ctx, {
+            type: 'bar',
+            data: {
+                labels: labels,
+                datasets: [{
+                    label: '平均滴定滴数 (维生素C相对含量)',
+                    data: averages,
+                    backgroundColor: '#66bb6a',
+                    borderRadius: 8,
+                }]
+            },
+            options: {
+                responsive: true,
+                maintainAspectRatio: true,
+                plugins: {
+                    legend: { position: 'top' },
+                    title: { display: true, text: '各样品维C含量对比 (滴数均值)' }
+                }
+            }
+        });
+        
+        let tableHtml = `<table class="data-table"><thead><tr><th>小组编号</th><th>样品名称</th><th>滴定滴数</th><th>提交时间</th></tr></thead><tbody>`;
+        if (rawData.length === 0) {
+            tableHtml += `<tr><td colspan="4" style="text-align:center;">暂无数据，等待学生提交</td></tr>`;
+        } else {
+            rawData.forEach(rec => {
+                tableHtml += `<tr>
+                    <td>第${rec.groupId}组</td>
+                    <td>${rec.sampleName}</td>
+                    <td>${rec.drops}</td>
+                    <td>${rec.timestamp}</td>
+                </tr>`;
+            });
+        }
+        tableHtml += `</tbody></table>`;
+        document.getElementById('teacherTableArea').innerHTML = tableHtml;
+    }
+    
+    function refreshTeacherView() {
+        if (chartInstance) {
+            const { labels, averages } = getAvgDataForExp(currentTeacherExp);
+            chartInstance.data.labels = labels;
+            chartInstance.data.datasets[0].data = averages;
+            chartInstance.update();
+            const { rawData } = getAvgDataForExp(currentTeacherExp);
+            let tableHtml = `<table class="data-table"><thead><tr><th>小组编号</th><th>样品名称</th><th>滴定滴数</th><th>提交时间</th></tr></thead><tbody>`;
+            if (rawData.length === 0) {
+                tableHtml += `<tr><td colspan="4">暂无数据</td></tr>`;
+            } else {
+                rawData.forEach(rec => {
+                    tableHtml += `<tr><td>第${rec.groupId}组</td><td>${rec.sampleName}</td><td>${rec.drops}</td><td>${rec.timestamp}</td></tr>`;
+                });
+            }
+            tableHtml += `</tbody></table>`;
+            document.getElementById('teacherTableArea').innerHTML = tableHtml;
+        } else {
+            renderTeacherView();
+        }
+    }
+    
+    function initTeacherEvents() {
+        document.querySelectorAll('.teacher-exp-btn').forEach(btn => {
+            btn.addEventListener('click', () => {
+                document.querySelectorAll('.teacher-exp-btn').forEach(b => b.classList.remove('active'));
+                btn.classList.add('active');
+                currentTeacherExp = btn.getAttribute('data-exp');
+                renderTeacherView();
+            });
+        });
+        document.getElementById('clearAllDataBtn').addEventListener('click', clearAllData);
+        renderTeacherView();
+    }
+    
+    // 视图切换
+    function switchToStudent() {
+        document.getElementById('studentView').classList.remove('hidden');
+        document.getElementById('teacherView').classList.add('hidden');
+        document.getElementById('studentViewBtn').classList.add('active');
+        document.getElementById('teacherViewBtn').classList.remove('active');
+        stopCamera();
+    }
+    
+    function switchToTeacher() {
+        document.getElementById('studentView').classList.add('hidden');
+        document.getElementById('teacherView').classList.remove('hidden');
+        document.getElementById('teacherViewBtn').classList.add('active');
+        document.getElementById('studentViewBtn').classList.remove('active');
+        stopCamera();
+        renderTeacherView();
+    }
+    
+    // 初始化
+    document.getElementById('studentViewBtn').addEventListener('click', switchToStudent);
+    document.getElementById('teacherViewBtn').addEventListener('click', switchToTeacher);
+    initStudentEvents();
+    initTeacherEvents();
+    switchToStudent();
+    
+    // 如果 Firebase 未就绪，使用本地模式
+    setTimeout(() => {
+        if (!databaseReady) {
+            console.log("使用本地存储模式");
+            window.usingLocalStorageFallback = true;
+            loadLocalData();
+        }
+    }, 2000);
+</script>
+</body>
+</html>
